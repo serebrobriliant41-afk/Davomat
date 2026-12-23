@@ -10,17 +10,20 @@ body{font:18px/1.5 system-ui,sans-serif;max-width:420px;margin:auto;padding:24px
 input,button{box-sizing:border-box;width:100%;font:inherit;padding:14px;margin:8px 0;border-radius:10px;border:1px solid #888}
 button{background:#0b5d5a;color:#fff;border:0;font-weight:600}
 button:disabled{opacity:.5}
-#come{padding:40px 14px;font-size:24px}
+#come{padding:36px 14px;font-size:24px}
+#go{background:#8a4b0b;padding:22px 14px;font-size:20px}
 #out{font-weight:600;min-height:3em}
 </style>
 </head>
 <body>
 <h1>Davomat</h1>
 <button id="come">Keldim</button>
+<button id="go">Ketdim</button>
 <p id="out" role="status"></p>
 <details>
   <summary>Birinchi marta ro'yxatdan o'tish</summary>
   <input id="sid" placeholder="Talaba ID">
+  <input id="phone" type="tel" inputmode="tel" placeholder="Telefon raqamingiz (90 123 45 67)">
   <button id="reg">Ro'yxatdan o'tish</button>
 </details>
 <script>
@@ -47,14 +50,16 @@ async function run(btn, task) {
   $('out').textContent = 'Kuting...';
   try { $('out').textContent = await task(); }
   catch (e) {
-    $('out').textContent = e.name === 'NotAllowedError' ? 'Tasdiqlash bekor qilindi. Qayta urinib ko\'ring' : e.message;
+    $('out').textContent = e.name === 'NotAllowedError' ? "Tasdiqlash bekor qilindi. Qayta urinib ko'ring" : e.message;
   }
   btn.disabled = false;
 }
 
 $('reg').onclick = () => run($('reg'), async () => {
   const id = $('sid').value.trim();
+  const phone = $('phone').value.trim();
   if (!id) throw new Error('Talaba ID kiriting');
+  if (phone.replace(/\D/g, '').length < 9) throw new Error("Telefon raqamini to'liq yozing");
   const c = await navigator.credentials.create({ publicKey: {
     challenge: rand(),
     rp: { name: 'KIU davomat' },
@@ -63,12 +68,12 @@ $('reg').onclick = () => run($('reg'), async () => {
     authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }
   }});
   const cred = b64(c.rawId);
-  const msg = await send({ action: 'register', id, cred, device: device() });
+  const msg = await send({ action: 'register', id, phone, cred, device: device() });
   localStorage.setItem('cred', cred);
   return msg;
 });
 
-$('come').onclick = () => run($('come'), async () => {
+async function mark(action) {
   const cred = get('cred');
   if (!cred) throw new Error("Avval ro'yxatdan o'ting");
   await navigator.credentials.get({ publicKey: {
@@ -79,9 +84,11 @@ $('come').onclick = () => run($('come'), async () => {
   const p = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
     ok, () => no(new Error('Joylashuvga ruxsat bering')),
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
-  return send({ action: 'checkin', cred, device: device(),
+  return send({ action, cred, device: device(),
     lat: p.coords.latitude, lng: p.coords.longitude });
-});
+}
+$('come').onclick = () => run($('come'), () => mark('in'));
+$('go').onclick = () => run($('go'), () => mark('out'));
 </script>
 </body>
 </html>
